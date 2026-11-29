@@ -4,7 +4,51 @@
 
 ---
 
-## RESUME HERE - verified live 2026-11-07. Read this block first.
+## RESUME HERE - verified live 2026-11-29. Read this block first.
+
+**WHAT CHANGED 2026-11-29 - the scheduled workflows were red for 18 days and the ledger was reading
+high.** Both are now fixed in code; one step remains and it is Lance's.
+
+1. **The ledger over-read is FIXED (code).** `scripts/scheduled-summaries.js` queried
+   `ingestion_runs` with `select 'status,detail'` while `summarizeWeekSpend` decided a stranded
+   row's week from `row.started_at` - a column the query never fetched. So the week guard never
+   fired and every stranded row was charged the $4.00 per-tick cap to EVERY week in the 10-day
+   lookback. Measured live before the fix: **2026-W48 read $24.3495 of its $25.00 cap against
+   $20.3495 of real spend, leaving the next tick $0.6505 instead of $4.00.** After the fix, verified
+   live through the shipped constant: week spend $20.3495, allowance back to $4.00. The defect never
+   spent a dollar - it suppressed publishing on money nobody spent. PLAYBOOK lesson 80.
+2. **The CI light is SPLIT (code).** Two crashed `scheduled-summaries` ticks held `ingest` AND
+   `ingest-legiscan` red from 11-11 to 11-29 while all four sources reported `ok` in the same log.
+   The crash watch must stay unscoped (the original stranded row was a `correct-data` CLI no
+   workflow owns, open 25 days while every heartbeat stayed green), so the LIGHT split instead of
+   the watch: feed checks now pass `--no-stranded`, and new `.github/workflows/watchdog.yml` runs
+   `--stranded-only` every 6h. PLAYBOOK lesson 81.
+3. **AWAITING LANCE - close the two stranded rows.** `npm run close-stranded` (dry-run, then
+   `-- --apply`). Production write, his step by standing rule. The rows are
+   `scheduled-summaries` 2026-11-11T12:00:34 (W46) and 2026-11-20T04:02:03 (W47). Closing books the
+   $4.00 cap each as `spend_is_estimated`; healthy ticks this month really spent $2.92-$3.48, so the
+   estimate runs ~$0.70 high per row, deliberately conservative. Safe on caps: W46 lands ~$23.91 and
+   W47 ~$23.84 of $25.
+4. **OPEN - why the ticks die without closing.** Third occurrence. Neither stranded tick wrote a
+   log line, so both died before the end-of-tick write, and `12e1ce1`'s try/catch around `closeRun`
+   does not cover it - a `finally` does not run when the process is KILLED (sleep, shutdown, closed
+   window). One is a missed-slot catch-up that started 22:02 local (2026-11-20T04:02Z) after the
+   machine missed its 06:00 slot; 11-19 has no log at all. Three other ticks this month also ran
+   off-slot (11-15, 11-16, 11-23), so catch-up is routine and the machine is often off at 06:00.
+   Root cause unproven.
+5. **STALE PREMISE, not acted on.** `.github/workflows/ingest.yml` says "This repo is PRIVATE, so
+   Actions minutes are metered" and budgets the hourly cadence against 2,000 free minutes.
+   `gh repo view` says **PUBLIC** - standard-runner minutes are not metered. The hourly-vs-*/15
+   cadence decision rests on that false premise and is Lance's call, so the comment was left alone
+   rather than rewritten under him.
+
+**The scheduler itself is HEALTHY** - 19 ticks since 11-09, 17 closed normally, 11-27 published 16
+summaries for $3.3604. Judge its liveness from `.superpowers/artifacts/summary-scheduler-logs/`
+(daily files through 11-29), never from run rows alone.
+
+---
+
+## Previous resume block - verified live 2026-11-07.
 
 **Every number here was produced by running the thing in this session, not by reading a previous
 claim.** Tree `<see git log>`, clean, pushed. Suite **2,923 pass / 0 fail** (`node --test`, in a

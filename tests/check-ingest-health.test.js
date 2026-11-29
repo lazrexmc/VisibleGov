@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  classify, silenceThreshold, selectSources, exitCodeFor, expectArray,
+  classify, silenceThreshold, selectSources, exitCodeFor, expectArray, strandedMode,
 } from '../scripts/check-ingest-health.mjs';
 
 // The whole point of this check is that it must fire on real breakage and stay quiet on weather.
@@ -170,4 +170,43 @@ test('expectArray: a PostgREST error object does not read as an empty result set
   // The realistic failure: a 200 carrying {"message":"..."} instead of rows. Under the old code
   // this became "0 stranded runs" and the job stayed green.
   assert.throws(() => expectArray({ message: 'unexpected' }, 'close-stranded PATCH result'), /expected an array/);
+});
+
+// ---------------------------------------------------------------------------
+// Split the light, not the watch (2026-11-29).
+//
+// The stranded check is deliberately unscoped (see the STRANDED RUNS comment in the script): the
+// original stranded row was a `correct-data` CLI no workflow owns, so a scoped check would never
+// have caught it. But leaving that unscoped check inside the hourly INGEST job meant two crashed
+// `scheduled-summaries` ticks held `ingest` and `ingest-legiscan` red from 2026-11-11 to
+// 2026-11-29, while all four ingest sources reported ok in the same log. Eighteen days of a red
+// light that was telling the truth about a system the workflow does not own.
+//
+// So the watch stays whole and the LIGHT splits: feed checks pass --no-stranded, a watchdog
+// workflow passes --stranded-only. These tests pin that the two flags cannot collapse back into
+// one question.
+// ---------------------------------------------------------------------------
+
+test('strandedMode: default asks both questions — the pre-split behaviour is still the default', () => {
+  const m = strandedMode([]);
+  assert.equal(m.checkStranded, true);
+  assert.equal(m.checkFeeds, true);
+});
+
+test('strandedMode: --no-stranded keeps the feed verdict and drops the crash watch', () => {
+  const m = strandedMode(['--only', 'us-senate', '--no-stranded']);
+  assert.equal(m.checkStranded, false);
+  assert.equal(m.checkFeeds, true, 'the ingest workflow must still assert on its own sources');
+});
+
+test('strandedMode: --stranded-only is the watchdog — crash watch alone, no feed verdict', () => {
+  const m = strandedMode(['--stranded-only']);
+  assert.equal(m.checkStranded, true);
+  assert.equal(m.checkFeeds, false, 'the watchdog must not duplicate a feed verdict another workflow owns');
+});
+
+test('strandedMode: the two flags together are a contradiction and must throw, not silently pick one', () => {
+  // Choosing a winner here would produce a job that checks nothing and exits 0 — a green light
+  // asserting nothing at all, which is the failure this whole split exists to prevent.
+  assert.throws(() => strandedMode(['--stranded-only', '--no-stranded']), /contradictory/);
 });

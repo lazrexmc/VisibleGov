@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   WEEKLY_CAP_USD, PER_TICK_CAP_USD, MONSTER_THRESHOLD_CHARS, MAX_CONVERSIONS_EXAMINED, envCapUsd,
   currentWeekKey, summarizeWeekSpend, tickAllowance, sortQueueRecencyFirst, computeDraftOnly,
-  assembleTick, estimateBillCostUsd, runTick,
+  assembleTick, estimateBillCostUsd, runTick, RECENT_RUNS_COLUMNS,
 } from '../scripts/scheduled-summaries.js';
 import { PRICES_VERIFIED_THROUGH } from '../src/lib/billed-summary-chain.js';
 
@@ -822,4 +822,63 @@ test('runTick: an UNREADABLE overflow store is never clobbered by this tick addi
     calls.logs.some((l) => /overflow/i.test(l) && /unreadable|NOT written/i.test(l)),
     `the refusal must be logged, not silent; got: ${JSON.stringify(calls.logs)}`,
   );
+});
+
+// ---------------------------------------------------------------------------
+// The ledger's week scoping must work on the rows the REAL query returns (2026-11-29).
+//
+// summarizeWeekSpend decides a stranded row's week from `row.started_at`. The production query
+// (selectRecentRunsReal) selected 'status,detail' and never fetched that column, so startedWeek was
+// always null, the scoping guard never fired, and every stranded row was charged to EVERY week
+// inside the 10-day lookback — precisely the behaviour commit 1dc218d (2026-11-04) was written to
+// end. The fix and the query never met: the select dates to da71760, 2026-08-15, and 1dc218d did
+// not touch that line.
+//
+// It shipped and stayed green because every other test here builds its rows by hand, with
+// started_at present. A fixture that carries a column the real select omits certifies a dead branch
+// forever, and no amount of re-reading the branch reveals it.
+//
+// Measured live before this test was written: ISO week 2026-W48 read $24.3495 of its $25.00 cap
+// when real spend was $20.3495. The next tick's allowance would have been $0.65 instead of $4.00 —
+// the defect never spends a dollar, it suppresses publishing on money nobody spent.
+//
+// So this test does not hand summarizeWeekSpend a convenient row. It PROJECTS one through the
+// production column list, the way PostgREST does, and asserts the branch still works on what
+// survives. Narrow that list again and this goes red.
+// ---------------------------------------------------------------------------
+
+function projectThroughSelect(row, columns) {
+  const keep = new Set(columns.split(',').map((c) => c.trim()));
+  return Object.fromEntries(Object.entries(row).filter(([k]) => keep.has(k)));
+}
+
+test('summarizeWeekSpend: a stranded row is not charged to a week it does not belong to, through the REAL select', () => {
+  const stranded = {
+    id: 'run-1',
+    source: 'scheduled-summaries',
+    status: 'running',
+    detail: null, // openRun writes none — the week can only come from started_at
+    started_at: '2026-11-11T12:00:34.432362+00:00', // ISO week 2026-W46, a real stranded row
+  };
+  const asTheQueryReturnsIt = projectThroughSelect(stranded, RECENT_RUNS_COLUMNS);
+
+  const ownWeek = summarizeWeekSpend([asTheQueryReturnsIt], '2026-W46', PER_TICK_CAP_USD);
+  assert.equal(ownWeek.spentUsd, PER_TICK_CAP_USD, 'its own week must still carry the conservative charge');
+  assert.equal(ownWeek.crashedTicks, 1);
+
+  const otherWeek = summarizeWeekSpend([asTheQueryReturnsIt], '2026-W48', PER_TICK_CAP_USD);
+  assert.equal(
+    otherWeek.spentUsd, 0,
+    'a 2026-W46 crash must not burden 2026-W48 — the $4.00/week phantom charge measured live 2026-11-29',
+  );
+  assert.equal(otherWeek.crashedTicks, 0);
+});
+
+test('RECENT_RUNS_COLUMNS: fetches every column the week-spend summary reads', () => {
+  // The general form of the defect, stated once so a future field cannot repeat it: whatever
+  // summarizeWeekSpend reads off a row, the production select must fetch.
+  const columns = new Set(RECENT_RUNS_COLUMNS.split(',').map((c) => c.trim()));
+  for (const required of ['status', 'detail', 'started_at']) {
+    assert.ok(columns.has(required), `the production select must fetch ${required}`);
+  }
 });

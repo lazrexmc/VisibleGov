@@ -1,0 +1,96 @@
+# The crash watch — the one check that is deliberately not scoped to any workflow's own sources.
+#
+# WHY THIS EXISTS (2026-11-29). `check-ingest-health.mjs` asks two different questions with two
+# different owners:
+#
+#   1. "is the feed I own alive" — scoped per workflow, and correctly so. A red source must not
+#      redden a workflow that does not own it (the rule derived on 2026-08-29).
+#   2. "did SOME process crash and leave a row open" — unscoped, and it has to stay that way. The
+#      original stranded row was `correct-data`, a manual CLI no workflow owns, and it sat at
+#      status='running' for 25 DAYS while every heartbeat stayed green. Scope that question and
+#      nothing observes it at all.
+#
+# Both questions were living inside the hourly `ingest` job, and question 2 answered honestly about
+# a system question 1 has nothing to do with: two crashed `scheduled-summaries` ticks held `ingest`
+# AND `ingest-legiscan` red from 2026-11-11 to 2026-11-29 — eighteen days — while all four ingest
+# sources reported `ok` in the very same log. A job that is always red teaches its owner to ignore
+# it, and the next real ingest failure arrives on a workflow nobody reads any more.
+#
+# So the watch did not shrink. The LIGHT split. The feed checks pass --no-stranded; this job runs
+# --stranded-only and is the only place a stranding is allowed to go red.
+#
+# COST: this repo is PUBLIC, so Actions minutes on standard runners are not metered. (`ingest.yml`
+# still carries a comment calling the repo private and budgets minutes accordingly — that premise
+# is stale and is flagged in TODO.md rather than silently rewritten here, because the cadence it
+# justifies is Lance's call, not a side effect of adding this file.)
+#
+# CADENCE: every 6 hours, matching STRANDED_AFTER_HOURS in the script. A run is only called stranded
+# after 6h, so asking more often than that cannot surface anything sooner — it would only repeat the
+# same answer four times an hour, which is how an alert becomes noise.
+#
+# WHAT IT CANNOT DO. This reports a crash; it cannot close one. Closing writes to production data
+# and is Lance's step by standing rule (`npm run close-stranded`, dry-run then `-- --apply`). That
+# means this light stays red until a person acts, which is the same shape that let the last one burn
+# for eighteen days. Known, deliberate, and written down here rather than discovered again: if it
+# recurs, the fix to discuss is a standing authorisation for the sweep to close a row older than N
+# hours — keeping the row and booking the cap — not a quieter alarm.
+
+name: watchdog
+
+on:
+  schedule:
+    - cron: '23 */6 * * *'   # :23 — off the top of the hour, where GitHub's scheduler is most delayed
+  workflow_dispatch:
+
+concurrency:
+  group: watchdog
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  stranded-runs:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      # Same pre-cutover guard as the ingest workflows: the schedule fires as soon as this file is
+      # on main, but secrets are added by hand. Without this, every tick before cutover goes red on
+      # a missing credential — alert fatigue arriving before the alert has ever been useful once.
+      - name: Skip until cutover
+        id: guard
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: |
+          missing=""
+          [ -z "${SUPABASE_URL}" ] && missing="$missing SUPABASE_URL"
+          [ -z "${SUPABASE_SERVICE_ROLE_KEY}" ] && missing="$missing SUPABASE_SERVICE_ROLE_KEY"
+          if [ -n "$missing" ]; then
+            echo "configured=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Not yet cut over - missing secret(s):$missing. This job is INERT, not working."
+          else
+            echo "configured=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/checkout@v4
+        if: steps.guard.outputs.configured == 'true'
+
+      - uses: actions/setup-node@v4
+        if: steps.guard.outputs.configured == 'true'
+        with:
+          node-version: '24'
+          cache: npm
+
+      - run: npm ci
+        if: steps.guard.outputs.configured == 'true'
+
+      # No --only. That is the entire point of this job: it asks about every source, including ones
+      # no workflow owns and ones that do not exist yet.
+      - name: Any run that crashed without closing
+        if: steps.guard.outputs.configured == 'true'
+        env:
+          SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
+          SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
+        run: node scripts/check-ingest-health.mjs --stranded-only

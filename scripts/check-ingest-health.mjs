@@ -233,10 +233,33 @@ export function exitCodeFor({ results = [], stranded = [] } = {}) {
   return (bad.length > 0 || stranded.length > 0) ? 1 : 0;
 }
 
+// SPLIT THE LIGHT, NOT THE WATCH (2026-11-29).
+//
+// The stranded check must stay unscoped -- see the STRANDED RUNS comment above for why, and for the
+// `correct-data` row that sat running 25 days while every heartbeat stayed green. But an unscoped
+// check living inside the hourly INGEST job means one crashed summaries tick reddens a workflow
+// that has nothing to do with summaries. That is what happened: `ingest` and `ingest-legiscan` ran
+// red from 2026-11-11 to 2026-11-29 over two crashed summary ticks, while all four ingest sources
+// reported ok in the very same log. A job that is always red teaches its owner to ignore it, and
+// the next real ingest failure arrives on a workflow nobody reads any more.
+//
+// The fix is not a narrower watch. It is a separate light: the feed checks pass --no-stranded, and
+// a watchdog workflow runs --stranded-only. Both still run; they just fail in different places.
+//
+// These two flags are deliberately NOT the same as --only. --only scopes WHICH FEEDS are asked
+// about. These scope WHICH QUESTION is asked, because the two questions have different owners.
+export function strandedMode(argv) {
+  const only = argv.includes('--stranded-only');
+  const none = argv.includes('--no-stranded');
+  if (only && none) throw new Error('--stranded-only and --no-stranded are contradictory');
+  return { checkStranded: !none, checkFeeds: !only };
+}
+
 async function main() {
   const creds = credentials();
   const asJson = process.argv.includes('--json');
-  const selected = selectSources(process.argv.slice(2));
+  const { checkStranded, checkFeeds } = strandedMode(process.argv.slice(2));
+  const selected = checkFeeds ? selectSources(process.argv.slice(2)) : [];
   const results = [];
   for (const source of selected) {
     // eslint-disable-next-line no-await-in-loop -- a handful of sequential reads; ordering keeps the log diffable
@@ -244,7 +267,7 @@ async function main() {
     results.push({ source, ...classify(runs, { silentAfterHours: silenceThreshold(source) }) });
   }
 
-  const stranded = await strandedRuns(creds);
+  const stranded = checkStranded ? await strandedRuns(creds) : [];
   const bad = results.filter((r) => r.state === 'BROKEN' || r.state === 'SILENT' || r.state === 'NEVER_RAN');
 
   if (asJson) {
