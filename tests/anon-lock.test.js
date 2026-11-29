@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import {
   anonLockState, isRevokedResponse, anonRpcState, isRpcDeniedResponse,
+  anonWriteState, isWriteRefusedResponse,
 } from '../src/lib/anon-lock.js';
 
 // This predicate answers "is a relation genuinely revoked for anon?" and it used to exist twice —
@@ -136,4 +137,44 @@ test('anonRpcState: 401/403/42501 are denial, same as the table predicate', () =
   assert.equal(anonRpcState(401, ''), 'denied');
   assert.equal(anonRpcState(403, ''), 'denied');
   assert.equal(anonRpcState(200, '{"code":"42501"}'), 'denied');
+});
+
+// ---------------------------------------------------------------------------
+// The WRITE case (2026-11-29). Every check above asks "can anon READ this?". Nothing asked "can anon
+// WRITE this?", and for three public views the answer was yes: they are plain single-table views
+// with no security_invoker, Supabase's default grants gave anon INSERT/UPDATE/DELETE on them, and a
+// write through such a view reaches the base table as the view's owner, past row level security.
+// The probe is an UPDATE that matches zero rows by construction, so its answer is about the
+// PRIVILEGE and no row can change. These tests pin what each answer means.
+
+test('anonWriteState: 401, 403 and a 42501 body are REFUSED - the write right is gone', () => {
+  assert.equal(anonWriteState(401, '{"code":"42501","message":"permission denied for view public_votes"}'), 'refused');
+  assert.equal(anonWriteState(403, ''), 'refused');
+  assert.equal(anonWriteState(400, { code: '42501' }), 'refused');
+});
+
+test('anonWriteState: a zero-row update that is ACCEPTED proves the right is held', () => {
+  // 204 is what PostgREST answered on public_votes before migration 0040. Nothing changed, and that
+  // is the point: the request was allowed to run.
+  assert.equal(anonWriteState(204, ''), 'writable');
+  assert.equal(anonWriteState(200, '[]'), 'writable');
+});
+
+test('anonWriteState: "cannot update view" is NOT-UPDATABLE - a different fact from refused', () => {
+  // A join or an aggregate view cannot be written through whatever the grants say. Reporting it as
+  // refused would claim a revoke that may never have happened.
+  assert.equal(anonWriteState(500, '{"code":"55000","message":"cannot update view \\"public_vote_feed\\""}'), 'not-updatable');
+});
+
+test('anonWriteState: anything else is UNEXPLAINED, never a pass', () => {
+  assert.equal(anonWriteState(404, '{"code":"PGRST205"}'), 'unexplained');
+  assert.equal(anonWriteState(400, '{"code":"PGRST204","message":"column not found"}'), 'unexplained');
+  assert.equal(anonWriteState(503, ''), 'unexplained');
+});
+
+test('isWriteRefusedResponse: true only for refused', () => {
+  assert.equal(isWriteRefusedResponse(401, ''), true);
+  assert.equal(isWriteRefusedResponse(204, ''), false);
+  assert.equal(isWriteRefusedResponse(500, '{"code":"55000"}'), false);
+  assert.equal(isWriteRefusedResponse(404, ''), false);
 });

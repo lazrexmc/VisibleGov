@@ -40,7 +40,7 @@
 // Exit code: 0 when every probeable migration is APPLIED; 1 when any is ABSENT or unprobed.
 // `unverifiable` alone does not fail the run — it is reported and counted.
 
-import { isRevokedResponse, isRpcDeniedResponse } from '../src/lib/anon-lock.js';
+import { isRevokedResponse, isRpcDeniedResponse, isWriteRefusedResponse } from '../src/lib/anon-lock.js';
 import { readdirSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
@@ -171,6 +171,25 @@ async function anonRpcDenied(fn) {
   return 'absent';
 }
 
+// Can ANON still WRITE to a relation? The probe for migration 0040, and the first check here that
+// asks about writing at all. It is an UPDATE whose filter is a contradiction (the column IS NULL and
+// IS NOT NULL), so it matches zero rows by construction, and whose only change would set a NOT NULL
+// key to null, which the database refuses for any row. Nothing can change whichever way the request
+// is read; the answer is about the privilege alone.
+//   401 / 403 / 42501  -> the write right is gone                        => APPLIED
+//   any 2xx            -> the request was allowed to run (zero rows)     => ABSENT
+// The verdicts live in src/lib/anon-lock.js (anonWriteState), with the tests that pin them.
+async function anonWriteRefused(relation, column) {
+  const res = await fetch(`${SUPABASE_URL}/rest/v1/${relation}?and=(${column}.is.null,${column}.not.is.null)`, {
+    method: 'PATCH',
+    headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+    body: JSON.stringify({ [column]: null }),
+  });
+  const body = await res.text();
+  if (isWriteRefusedResponse(res.status, body)) return 'applied';
+  return 'absent';
+}
+
 // Can ANON read a SPECIFIC column? The right probe for column-scoping migrations: after 0025,
 // `select=*` on summaries returns 401/42501 (there is no table-wide grant any more) while
 // `select=bill_id` returns 200. Probing with `*` there reports a false MISSING — the 401 is
@@ -279,6 +298,7 @@ const PROBES = {
   '0037_revoke_bill_texts_from_anon.sql':                    { artifact: 'anon REVOKED (401/42501) on bill_texts', run: () => anonRevoked('bill_texts'), why: 'the rls-probe found bill_texts still anon-readable AFTER 0036 closed the other three; same strict rule — `200 []` is policy-only and FAILS. Safe to revoke because no site code reads bill_texts: the public surface serves the plain-language SUMMARY, never the raw text.' },
   '0038_lock_down_rls_auto_enable.sql':                      { artifact: 'anon cannot call rpc/rls_auto_enable', run: () => anonRpcDenied('rls_auto_enable'), why: 'a SECURITY DEFINER function that runs DDL had EXECUTE granted to PUBLIC. Not exploitable today only because its event_trigger return type makes PostgREST refuse it with 400 — a serializer accident, not a privilege. This migration ALSO codifies the ensure_rls trigger itself, which existed only in the live database and would have been missing from any rebuild.' },
   '0039_parked_bills.sql':                                   { artifact: 'table parked_bills', run: () => relationExists('parked_bills'), why: 'moves the parked-bill set out of a gitignored JSON file that exists on one machine and is in no backup. Each of its 31 rows represents three exhausted BILLED attempts, so a rebuild losing them makes the daily scheduler re-spend on work already proven to fail — silently, since nothing errors.' },
+  '0040_revoke_public_write_grants.sql':                     { artifact: 'anon REFUSED (401/42501) on a write through the public_votes view', run: () => anonWriteRefused('public_votes', 'id'), why: 'three public views were plain owner-rights views that anon held INSERT/UPDATE/DELETE on, so the key shipped to every visitor could change recorded votes past row level security; every read probe was green because none of them asks about writing' },
 };
 
 // ---------------------------------------------------------------------------

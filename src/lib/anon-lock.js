@@ -90,3 +90,36 @@ export function anonRpcState(status, body) {
 export function isRpcDeniedResponse(status, body) {
   return anonRpcState(status, body) === 'denied';
 }
+
+// ---------------------------------------------------------------------------
+// The WRITE case (migration 0040, 2026-11-29) - a third question, asked for the first time that day.
+//
+// Everything above asks whether anon can READ. Nothing asked whether anon can WRITE, and for three
+// public views the answer was yes: public_votes, public_reconciliation_flags and
+// public_verification_notes are plain single-table views with no security_invoker, Supabase's
+// default grants had given anon INSERT/UPDATE/DELETE on every relation in the schema, and a write
+// through such a view reaches the base table as the view's OWNER, past row level security. The
+// read probes were all green throughout, correctly: they were never asked.
+//
+// The probe is an UPDATE whose filter is a contradiction (a column IS NULL and IS NOT NULL), so it
+// matches zero rows by construction and its answer is about the PRIVILEGE alone:
+//
+//   'refused'        401 / 403 / a 42501 body. The write right is gone. The ONLY passing state.
+//   'writable'       any 2xx. The request was allowed to run. Zero rows changed, and that is the
+//                    point: on an owner-rights view the same request with a real filter writes.
+//   'not-updatable'  55000 "cannot update view". A join or aggregate view cannot be written
+//                    through whatever its grants say. NOT the same fact as refused: calling it
+//                    refused would report a revoke that may never have happened.
+//   'unexplained'    anything else (404, a 400 that never reached a privilege check, 5xx).
+export function anonWriteState(status, body) {
+  if (status === 401 || status === 403) return 'refused';
+  const text = bodyText(body);
+  if (/42501/.test(text)) return 'refused';
+  if (status >= 200 && status < 300) return 'writable';
+  if (/55000/.test(text)) return 'not-updatable';
+  return 'unexplained';
+}
+
+export function isWriteRefusedResponse(status, body) {
+  return anonWriteState(status, body) === 'refused';
+}
