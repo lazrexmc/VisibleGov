@@ -7133,3 +7133,51 @@ stderrTail.
 No workaround for the 403 built or proposed - standing instruction, and Senate coverage still has a ZERO data gap
 (no Senate vote since 2026-09-30, our newest stored vote is that date). Suite 2,923 pass / 0 fail. Nothing in
 RapidForge's message needed Lance. Model: Claude Opus 5.
+
+## 2026-11-29 14:12 CST (-0600) - Anyone could write recorded votes through three public views: revoked, and a check that asks about writing
+
+**[RapidForge, Fable 5.2]** Lance asked RapidForge to review every repository on the account before
+deciding which may go public, then said, verbatim: "Make the security fixes", and reconnected
+Supabase for it. No VisibleGov session was running, so RapidForge made this from its own clone.
+
+**What was wrong.** `public_votes`, `public_reconciliation_flags` and `public_verification_notes` are
+plain single-table views with no security_invoker. That is deliberate for reads ("the view IS the
+policy"). Postgres also treats that shape as writable, a write through it runs as the view's owner
+past row level security, and Supabase's default grants had given anon INSERT, UPDATE and DELETE on
+34 of the 35 relations in the schema. So the key the site ships to every visitor could change, add
+or delete recorded votes, discrepancy flags and verification receipts. Whether it was ever used is
+not known; nothing here can tell.
+
+**How it was found and confirmed.** An independent reviewer read the migrations and named the three
+views. RapidForge then measured it from outside with the public key, by an UPDATE whose filter is a
+contradiction and whose only change the database would refuse for any row: HTTP 204 on the three
+views, "cannot update view" on the two join and aggregate views. The catalog agreed.
+
+**What changed.** Migration `0040_revoke_public_write_grants.sql`, applied the same hour through
+the Supabase connector: every write right (and MAINTAIN) revoked from anon and authenticated on all
+relations in public, and from the defaults for relations postgres creates later. Reads untouched:
+anon read 28 relations before and reads 28 after. After: the same probe answers 401, code 42501, on
+all three views; the site answers 200. **This departs from "Draft-then-apply: Lance applies"; it was
+his instruction that day, and the migration file says so.**
+
+**Why no check saw it, and what now does.** Every instrument here asks whether anon can READ. None
+asked whether anon can WRITE. `src/lib/anon-lock.js` gains `anonWriteState` (refused / writable /
+not-updatable / unexplained) with five tests written first, and `scripts/verify-migrations.mjs`
+gains `anonWriteRefused` and the 0040 row. **Not run here:** `npm run verify:migrations` needs the
+service role key, which RapidForge does not use. Run it once; the 0040 row must read OK.
+
+**Also in this commit.** `PLAYBOOK_DELTA.md` named a client's folder by a person's name: replaced
+with a description. `tests/fixtures/mo-statutes/bot-page.html` carried the address this PC had on
+the day the page was captured: replaced with a documentation address. Both remain in history.
+
+**GitHub settings changed the same day (all three public repositories):** secret scanning and push
+protection on, Dependabot alerts on, pull requests from collaborators only, an interaction limit
+(collaborators only, to 2027-05-29), approval required for every outside contributor's workflow
+run, private vulnerability reporting on.
+
+**Left open, listed in the review's own report and not here:** the smaller items for this project
+(the certificate check on the direct database connection, a limit on the geocode function, file
+names built from feed values, the agent permission list). The report is
+`F:\GitHubSecurityReview\REPORT.md`, kept outside every repository on purpose.
+
+Whole suite: 2928 tests, 2916 pass, 0 fail, 12 skipped.

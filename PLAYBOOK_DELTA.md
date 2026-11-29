@@ -139,7 +139,7 @@ to the next.
   paste-ready `LLM_HANDOFF.md` onboards a fresh AI session in minutes; an anti-repeat protocol
   checks what already exists before generating anything new. **Carried forward: one canonical
   source of truth + a paste-ready handoff doc + check-before-you-generate.**
-- **Glizzness (`C:\...\MidMoConsultant\James Jason Trinton Johnson`) - small-business ops platform
+- **Glizzness (a client project, kept in a private folder on this PC) - small-business ops platform
   -> the REUSABLE STACK + SECURITY + the replication playbook itself.** The $0 stack (Cloudflare
   Pages + Supabase + vanilla JS); RLS as the actual wall, not UI hiding; a `REPLICATION_PLAYBOOK.md`
   that packaged the method for reuse. **Carried forward: a reusable stack + security-as-a-wall +
