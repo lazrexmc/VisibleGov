@@ -111,4 +111,6 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: node scripts/check-ingest-health.mjs --only legiscan
+        # --no-stranded (2026-11-29): see watchdog.yml. The crash watch is unscoped by design,
+        # so it reddened this workflow over crashed summary ticks legiscan does not own.
+        run: node scripts/check-ingest-health.mjs --only legiscan --no-stranded

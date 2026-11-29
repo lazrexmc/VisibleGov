@@ -171,4 +171,9 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.SUPABASE_URL }}
           SUPABASE_SERVICE_ROLE_KEY: ${{ secrets.SUPABASE_SERVICE_ROLE_KEY }}
-        run: node scripts/check-ingest-health.mjs --only mo-senate-web,mo-house-xml,us-congress,us-senate
+        # --no-stranded (2026-11-29): the crash watch moved to watchdog.yml. It is deliberately
+        # unscoped, so leaving it here let two crashed `scheduled-summaries` ticks hold this
+        # workflow red from 2026-11-11 to 2026-11-29 while all four sources below reported ok in
+        # the same log. This job now goes red for ingestion and nothing else. The watch did not
+        # shrink; it just reports somewhere it can be acted on.
+        run: node scripts/check-ingest-health.mjs --only mo-senate-web,mo-house-xml,us-congress,us-senate --no-stranded

@@ -7181,3 +7181,66 @@ names built from feed values, the agent permission list). The report is
 `F:\GitHubSecurityReview\REPORT.md`, kept outside every repository on purpose.
 
 Whole suite: 2928 tests, 2916 pass, 0 fail, 12 skipped.
+
+---
+
+## 2026-11-29 - The red workflows, and a ledger that had been reading high since Nov 16
+
+**Lance:** "ask rapidroge what to fix with github errors" -> then, routing the item back here:
+"VisibleGov's scheduled jobs: red since Nov 11, as described in my last message. That is separate
+from today's fixes and belongs to the VisibleGov session"
+
+Asked RapidForge as instructed, with the state read first so they were not answering blind: `ingest`
+and `ingest-legiscan` red every scheduled run since 11-11, both failing on the SAME thing, and it
+was not ingestion - all four sources printed `ok` in the same log that failed, which exits 1 on two
+stranded `scheduled-summaries` rows.
+
+**I proposed scoping the stranded check to each workflow's own sources. RapidForge refused it and
+was right**, citing our own code back at me: the check is `DELIBERATELY NOT SCOPED BY --only`
+because the original stranded row was `correct-data`, a manual CLI no workflow owns, which sat at
+`status='running'` for **25 days** while every heartbeat stayed green. Scoping it would restore
+exactly that blindness. Lean withdrawn. The resolution is to split the LIGHT, not the watch.
+
+**Their pointer to a spend-cap trap found something bigger than the red light.**
+`selectRecentRunsReal` queried with `select 'status,detail'`; `summarizeWeekSpend` decides a
+stranded row's ISO week from `row.started_at`. The query FILTERS on that column and never FETCHES
+it, so the value was always `undefined`, the week guard was always falsy, and every stranded row was
+charged the $4.00 cap to EVERY week in the 10-day lookback - the precise behaviour `1dc218d`
+(11-04) was written to end. `git log -S` shows the select dates to `da71760` (08-15) and the fix
+never touched that line: **the fix and the query never met.** It stayed green because every test
+builds rows by hand with `started_at` present - a fixture MORE complete than reality, which
+certifies a dead branch rather than failing.
+
+**RapidForge then corrected me twice and both corrections held under measurement.** I reported the
+phantom as $4-8/week and 32% of the cap; the deciding reconstruction of the 11-20 tick's own window
+gave production $18.2496 vs $14.2496 with the column - **$4.00 exactly**. The other $4.00 was that
+week's OWN crash, correctly charged. And it began 11-16, not 11-11: in its own week the 11-11 row
+was charged correctly. I also mis-attributed `1dc218d` to their record; it is ours.
+
+**Fixed, TDD, red watched at each step.** The new test does not hand `summarizeWeekSpend` a
+convenient row - it PROJECTS one through the production column list the way PostgREST does, so
+narrowing that list again goes red. Watched it fail for the missing export, then added the constant
+at its OLD value to prove it failed on the real defect (`the production select must fetch
+started_at`), then fixed. Live verification through the shipped constant: 2026-W48 week spend
+$20.3495, next-tick allowance back to **$4.00 from $0.6505**.
+
+**And the light split.** `--no-stranded` on both feed checks, new `watchdog.yml` running
+`--stranded-only` every 6h. The flags are deliberately not `--only`: `--only` scopes which FEEDS are
+asked about, these scope which QUESTION is asked, because the two questions have different owners.
+`strandedMode` throws when both are passed rather than picking a winner - a job that checks nothing
+and exits 0 is the failure the split exists to prevent.
+
+Suite **2,934 pass / 0 fail**, gated on the extracted count. PLAYBOOK lessons 80 and 81.
+
+**Direction of the harm, stated plainly because I got it wrong first:** this defect never spent a
+dollar. It suppressed publishing on money nobody spent, which is why no spend alarm could fire. The
+money actually lost is the two crashed ticks, about $3.30 each.
+
+**Left for Lance, and deliberately not done here:** closing the two stranded rows is a production
+write (`npm run close-stranded`), and it is also what ends the over-read immediately, since a closed
+row is summed by `detail.week_key`. Also left alone: `ingest.yml` calls the repo PRIVATE and budgets
+metered minutes, but `gh repo view` says PUBLIC - the cadence that premise justifies is his call,
+so the stale comment is flagged in TODO rather than rewritten under him.
+
+**Still open:** why the ticks die without closing. Third occurrence, neither wrote a log line, and a
+`finally` does not run when a process is KILLED.

@@ -102,6 +102,8 @@ with offset/limit or jump by grep.
 | 77 | 11-05 | A deterministic failure that is retried is invisible per-run and compounds across runs |
 | 78 | 11-06 | Logging the display name instead of the key makes your own history unreplayable |
 | 79 | 11-07 | Whichever error field you put first IS the diagnosis everyone will make |
+| 80 | 11-29 | A scoping fix whose scoping key is not in the SELECT is not a fix, and fixtures certify it green |
+| 81 | 11-29 | An unscoped watchdog needs its own light, or it reddens a workflow that cannot act on it |
 
 Dates are 2026; "§7" rows are undated list items (seeded 2026-07-27, accumulated through
 2026-07-29 - lesson 13, commit e4f884d; lesson 14 on 2026-07-31 began the H2 form). When a new
@@ -2097,3 +2099,73 @@ production row back through the new code and check the headline changes. Here it
 `"Unexpected end of JSON input"` to `"SourceFetchError: HTTP 403 from us-senate: ..."` with
 `httpStatus: 403`. Verifying an observability fix against a fixture proves the fixture parses;
 verifying it against the record that actually misled someone proves the fix.
+
+## Lesson 80 - A scoping fix whose scoping key is not in the SELECT is not a fix, and fixtures certify it green (2026-11-29)
+
+`summarizeWeekSpend` decides which ISO week a crashed (stranded) run belongs to by reading
+`row.started_at`. The production query that feeds it selected `'status,detail'` - it FILTERED on
+`started_at` and never FETCHED it. So the value was always `undefined`, the week guard
+(`if (startedWeek && startedWeek !== weekKey) continue`) was always falsy, and every stranded row
+was charged the full per-tick cap to EVERY week inside the 10-day lookback.
+
+That is the exact behaviour the scoping commit (1dc218d, 2026-11-04) was written to end. It never
+worked for a single day. `git log -S` shows why: the select dates to da71760, 2026-08-15, and the
+fix never touched that line. **The fix and the query never met, and nothing in the system could
+notice, because the two live 600 lines apart and only production joins them.**
+
+It stayed green for 25 days because every test built its rows by hand, with `started_at` present.
+**A fixture that carries a column the real SELECT omits does not merely fail to catch the bug - it
+actively certifies the dead branch as working, forever.** Re-reading the branch cannot reveal this;
+the branch is correct. Only the pairing is wrong.
+
+Measured live before the fix: ISO week 2026-W48 read $24.3495 of a $25.00 cap against $20.3495 of
+real spend. The next tick's allowance was $0.6505 instead of $4.00 - an 84% cut. Note the direction:
+**the defect never spent a dollar. It suppressed publishing on money nobody spent**, which is why
+no spend alarm could ever have fired.
+
+**The general rule:** whatever a consumer reads off a row, the query must fetch, and the TEST must
+prove it on a row the query actually returns. The fix here is one column; the durable part is a
+test that PROJECTS its fixture through the production column list before asserting, so narrowing
+that list again turns the test red instead of quietly killing the branch:
+
+```js
+function projectThroughSelect(row, columns) {
+  const keep = new Set(columns.split(',').map((c) => c.trim()));
+  return Object.fromEntries(Object.entries(row).filter(([k]) => keep.has(k)));
+}
+```
+
+This is the same family as migration 0025's fallout (a `site/js/bill-page.js` query missing an
+explicit `select=`) and as lesson 48 (a grammar verified on two fixtures is a hypothesis about the
+corpus). The new part is that here the fixture was not merely unrepresentative - it was
+**more complete than reality**, which is the one direction that produces false confidence rather
+than false failure.
+
+## Lesson 81 - An unscoped watchdog needs its own light, or it reddens a workflow that cannot act on it (2026-11-29)
+
+Two different questions were being asked by one script inside one CI job:
+
+1. "is the feed I own alive" - correctly scoped per workflow. (The rule from 2026-08-29: scope the
+   health check to the sources a workflow owns, or one red source reddens every workflow.)
+2. "did SOME process crash and leave a row open" - correctly UNSCOPED, and it must stay that way.
+   The original stranded row was `correct-data`, a manual CLI no workflow owns, and it sat at
+   `status='running'` for 25 days while every heartbeat stayed green.
+
+Both are right. Putting them in the same job is what was wrong. Two crashed `scheduled-summaries`
+ticks held `ingest` AND `ingest-legiscan` red from 2026-11-11 to 2026-11-29 - **eighteen days** -
+while all four ingest sources printed `ok` in the very same log. The light was telling the truth
+about a system that workflow does not own and cannot fix.
+
+**The resolution is not a narrower watch - that would restore the 25-day blindness. It is a
+separate light.** The feed checks pass `--no-stranded`; a `watchdog.yml` passes `--stranded-only`
+and is the only place a stranding may go red. Note the flags are deliberately NOT `--only`:
+`--only` scopes WHICH FEEDS are asked about, these scope WHICH QUESTION is asked, because the two
+questions have different owners.
+
+**The residue, written down because it already bit once:** the watchdog reports a crash and cannot
+close one, because closing writes production data and is the owner's step. So the light stays red
+until a person acts - the same shape that let this burn for eighteen days. If it recurs, the thing
+to discuss is a standing authorisation to close a row older than N hours (keeping the row, booking
+the cap), not a quieter alarm. **Detecting something and requiring a human to notice the detection
+is the same failure one level up** - the script's own comment said so, and it happened anyway.
+

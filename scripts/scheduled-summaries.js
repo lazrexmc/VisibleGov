@@ -772,9 +772,27 @@ async function runTickLocked(deps) {
 // pieces); tests exercise runTick's actual logic through fakeDeps() instead.
 // ============================================================
 
+// Every column summarizeWeekSpend reads off a row must be fetched here, and `started_at` is the
+// one that was missing from 2026-08-15 (da71760) to 2026-11-29. The week-scoping branch added by
+// 1dc218d (2026-11-04) reads row.started_at to decide which week a stranded row belongs to; this
+// select never fetched it, so the value was always undefined, the guard never fired, and every
+// stranded row was charged the per-tick cap to EVERY week in the 10-day lookback - the exact
+// behaviour 1dc218d was written to end. The fix and the query never met.
+//
+// It stayed green for 25 days because the tests built their rows by hand, with started_at present.
+// A fixture that carries a column the real select omits certifies a dead branch forever.
+//
+// Measured live 2026-11-29: ISO week 2026-W48 read $24.3495 of its $25.00 cap against $20.3495 of
+// real spend, leaving the next tick $0.65 to work with instead of $4.00. The defect never spent a
+// dollar; it suppressed publishing on money nobody spent.
+//
+// tests/scheduled-summaries.test.js projects a row through this constant before asserting on it,
+// so narrowing this list again turns that test red instead of silently killing the branch.
+export const RECENT_RUNS_COLUMNS = 'status,detail,started_at';
+
 async function selectRecentRunsReal(client) {
   const tenDaysAgoIso = new Date(Date.now() - 10 * 24 * 60 * 60 * 1000).toISOString();
-  const { data, error } = await selectAll(client, 'ingestion_runs', 'status,detail', {
+  const { data, error } = await selectAll(client, 'ingestion_runs', RECENT_RUNS_COLUMNS, {
     filter: (q) => q.eq('source', 'scheduled-summaries').gte('started_at', tenDaysAgoIso),
   });
   if (error) throw new Error(`ingestion_runs lookup failed: ${error.message}`);
