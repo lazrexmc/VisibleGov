@@ -65,6 +65,32 @@ import {
 // At the measured $0.107/published this is ~37 summaries per tick and ~234 per week, against a
 // 2,013-bill READY queue. A tick may now run materially longer than it did at $1.00: it buys
 // bills until the allowance is gone, bounded by cost and never by count.
+// ---------------------------------------------------------------------------
+// SPEND PAUSE - set by Lance 2026-11-29: "let's stop spending for now".
+//
+// This is the ONLY thing in the project that spends money without a person present. The $0
+// subagent summary lane runs on his Claude subscription and is launched by hand; the gloss runner
+// is launched by hand; scheduled INGESTION calls no model at all. So pausing here pauses the
+// unattended spend completely, and nothing else about the project stops.
+//
+// WHY A CONSTANT AND NOT THE ENV OVERRIDE. envCapUsd below requires `raw > 0`, deliberately - an
+// empty or typo'd variable must not read as "cap of zero", because a cap that silently becomes a
+// pause is a pause nobody ordered. That same guard means the env can never express zero, so a
+// pause needs its own switch rather than a borrowed one.
+//
+// WHY A CONSTANT AND NOT UNREGISTERING THE TASK. An agent never runs `schtasks` in this repo
+// (CLAUDE.md), so the Windows task is Lance's to disable; but it should not take a console step to
+// make a pause true. With this flag the task may fire every morning and spend nothing, and it
+// keeps writing its daily log line, so the dead-man's-switch that proves the scheduler is alive
+// keeps working while it is paused. Pausing by disabling the task would silence that evidence,
+// and "paused" would become indistinguishable from "broken" - the exact failure PLAYBOOK lesson
+// 51 and the prices-unverified guard below both exist to prevent.
+//
+// TO RESUME: set this to false. One line, no migration, no console step. The caps below are
+// untouched and still say $25.00/week and $4.00/tick, because they are what Lance approved on
+// 2026-10-20 and will be what resumes - a pause is not a renegotiation.
+export const SPEND_PAUSED = true;
+
 export const WEEKLY_CAP_USD = 25.00;
 export const PER_TICK_CAP_USD = 4.00;
 export const MONSTER_THRESHOLD_CHARS = 100000;
@@ -312,6 +338,13 @@ export async function runTick(deps) {
 }
 
 async function runTickLocked(deps) {
+  // The spend pause, checked before the first database read - a paused tick does no work at all,
+  // not even free work. It still logs, so a paused morning and a dead scheduler never look alike.
+  if (deps.spendPaused ?? SPEND_PAUSED) {
+    deps.appendLog('SPEND PAUSED - no billed work this tick (scripts/scheduled-summaries.js SPEND_PAUSED)');
+    return { outcome: 'spend-paused' };
+  }
+
   const now = deps.now();
   const weekKey = currentWeekKey(now);
   const perTickCapUsd = envCapUsd('SUMMARY_TICK_CAP_USD', PER_TICK_CAP_USD);

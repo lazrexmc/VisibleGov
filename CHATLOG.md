@@ -7244,3 +7244,50 @@ so the stale comment is flagged in TODO rather than rewritten under him.
 
 **Still open:** why the ticks die without closing. Third occurrence, neither wrote a log line, and a
 `finally` does not run when a process is KILLED.
+
+---
+
+## 2026-11-29 (evening) - spend paused in code; the honest scope of unattended maintenance
+
+**Lance:** *"let's stop spending for now, I'm too disconnected with the VisibleGov project at this
+unless Claude can maintain it of me with a little input from the operator"*
+
+Two things in that: a directive, and a question.
+
+**The directive, made real in code rather than left to a console step.** `SPEND_PAUSED = true` at
+the top of `scripts/scheduled-summaries.js`; `runTickLocked` returns `{outcome:'spend-paused'}`
+before its first database read. Verified live the same evening: one run, one log line, exit 0, no
+run row, no child CLI. Four tests pin it in both directions, plus one asserting the switch is a
+boolean (a `'false'` string would be truthy and would pause forever while reading as resumed). The
+test harness got `spendPaused: overrides.spendPaused ?? false` explicitly, or ~30 existing runTick
+tests would have returned `spend-paused` and asserted nothing about the pipeline - a suite that
+passes by not looking.
+
+Three choices inside that worth recording:
+
+- **Not the env override.** `envCapUsd` requires `raw > 0`, deliberately, so an empty or typo'd
+  variable cannot read as "cap of zero". That guard means the env can never express zero, so a
+  pause needed its own switch rather than a borrowed one.
+- **Not unregistering the Windows task.** An agent never runs `schtasks` here anyway, but the
+  stronger reason is evidence: a guard skip opens no run row, so this scheduler's liveness is read
+  from its log directory. A paused tick still writes its daily line. Disabling the task would stop
+  that line and make "paused" indistinguishable from "broken" - the same failure the
+  prices-unverified guard was written to prevent in 2026-09.
+- **The caps were not touched.** They still read $25.00/week and $4.00/tick, because that is what
+  Lance approved on 2026-10-20 and it is what resumes. A pause is not a renegotiation.
+
+**The question, answered without softening it.** Verified rather than recalled: GitHub Actions
+`ingest` and `ingest-legiscan` have had live secrets since 2026-09-05 and run on schedule in the
+cloud, so ingestion does not depend on his machine being on. The site is static on Cloudflare and
+auto-deploys. The watchdog reports stranded runs every 6h. That steady state costs $0 and needs no
+session open.
+
+What does not advance by itself: the summary backlog and the review queue (~619 glosses, ~297
+summaries). Of the three reasons, two are rules Lance wrote on purpose - trust model v3 puts him in
+the loop as process auditor, and draft-then-apply keeps production writes his step. Only the third,
+that the $0 subagent lane needs a session launched, is a tooling limit rather than a design choice.
+Said plainly: the data side maintains itself, the publishing side does not, and that is mostly the
+design working as intended rather than a gap to close.
+
+Also pushed `71abb36` (held from the previous turn), which is what turns the 18-day-red `ingest`
+and `ingest-legiscan` workflows green and puts `watchdog.yml` live.
