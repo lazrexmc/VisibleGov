@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import {
   WEEKLY_CAP_USD, PER_TICK_CAP_USD, MONSTER_THRESHOLD_CHARS, MAX_CONVERSIONS_EXAMINED, envCapUsd,
   currentWeekKey, summarizeWeekSpend, tickAllowance, sortQueueRecencyFirst, computeDraftOnly,
-  assembleTick, estimateBillCostUsd, runTick, RECENT_RUNS_COLUMNS,
+  assembleTick, estimateBillCostUsd, runTick, RECENT_RUNS_COLUMNS, SPEND_PAUSED,
 } from '../scripts/scheduled-summaries.js';
 import { PRICES_VERIFIED_THROUGH } from '../src/lib/billed-summary-chain.js';
 
@@ -155,6 +155,12 @@ function fakeDeps(overrides = {}) {
       readOverflowParks: () => (overrides.overflowParks === undefined ? {} : overrides.overflowParks),
       writeOverflowParks: (payload) => { calls.overflowWrites.push(payload); },
       dryRun: overrides.dryRun ?? false,
+      // Explicitly FALSE so the ~30 tests below keep exercising the billed path after the
+      // 2026-11-29 spend pause shipped with SPEND_PAUSED = true. Without this line every one of
+      // them would return {outcome:'spend-paused'} and assert nothing about the pipeline, which is
+      // a suite that passes by not looking. The pause itself is pinned by its own tests at the
+      // bottom of this file, in both directions.
+      spendPaused: overrides.spendPaused ?? false,
       ...overrides.deps,
     },
   };
@@ -881,4 +887,59 @@ test('RECENT_RUNS_COLUMNS: fetches every column the week-spend summary reads', (
   for (const required of ['status', 'detail', 'started_at']) {
     assert.ok(columns.has(required), `the production select must fetch ${required}`);
   }
+});
+
+// ---------------------------------------------------------------------------
+// The spend pause (2026-11-29). Lance: "let's stop spending for now".
+//
+// A pause is only worth anything if it is pinned in BOTH directions. The positive test alone would
+// still pass if the guard were `return` with no condition - i.e. if the scheduler were broken
+// rather than paused - and the negative test alone would not notice if the guard were deleted.
+// Together they say: paused means no run row and no billed work, and unpaused still works, so
+// flipping one line is genuinely all it takes to resume.
+// ---------------------------------------------------------------------------
+
+test('runTick: paused spends nothing, opens NO run row, and runs no child CLI', async () => {
+  const { deps, calls } = fakeDeps({
+    spendPaused: true,
+    queue: [{ bill_id: 'p1', identifier: 'HB 9', title: 'T', bill_text_hash: 'h', text_length: 500, priority: 'other' }],
+    texts: { p1: { content: 'text', content_hash: 'h' } },
+  });
+  const report = await runTick(deps);
+  assert.equal(report.outcome, 'spend-paused');
+  assert.equal(calls.closed.length, 0, 'a paused tick must not write a ledger row');
+  assert.equal(calls.childCli.length, 0, 'a paused tick must not even run the free plan CLI');
+  assert.equal(calls.records.length, 0);
+});
+
+// The pause must be VISIBLE. A tick that skips before opening a run row leaves no trace in
+// ingestion_runs by design, so the log line is the only evidence it ran at all - and without it
+// "paused this morning" and "the task never fired" are the same observation. That exact confusion
+// cost a week in 2026-09 with the prices-unverified guard, and is why the summary scheduler's
+// liveness is judged from its LOG DIRECTORY rather than its run rows.
+test('runTick: a paused tick still writes its log line, so paused never looks like dead', async () => {
+  const { deps, calls } = fakeDeps({ spendPaused: true });
+  await runTick(deps);
+  assert.equal(calls.logs.length, 1);
+  assert.match(calls.logs[0], /SPEND PAUSED/);
+  assert.match(calls.logs[0], /SPEND_PAUSED/, 'the line must name the switch, so whoever reads it can undo it');
+});
+
+test('runTick: unpaused still runs the billed path - resuming is one line and nothing else', async () => {
+  const { deps, calls } = fakeDeps({
+    spendPaused: false,
+    queue: [{ bill_id: 'u1', identifier: 'HB 10', title: 'T', bill_text_hash: 'h', text_length: 500, priority: 'other' }],
+    texts: { u1: { content: 'text', content_hash: 'h' } },
+  });
+  const report = await runTick(deps);
+  assert.equal(report.outcome, 'ok');
+  assert.ok(calls.closed[0].detail.spent_usd > 0, 'the unpaused path must still be able to spend');
+});
+
+// Deliberately asserts the TYPE, not the value: Lance resuming is a one-line edit and must not
+// also require editing a test. What this pins is that the switch still exists and is still a
+// boolean - a `SPEND_PAUSED = 'false'` string would be truthy and would pause forever while
+// reading as resumed.
+test('SPEND_PAUSED: the switch exists and is a boolean, whichever way it is currently set', () => {
+  assert.equal(typeof SPEND_PAUSED, 'boolean');
 });

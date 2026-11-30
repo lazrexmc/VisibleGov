@@ -338,6 +338,14 @@ Global conventions (chatlog discipline, TODO structure, draft-then-apply, etc.) 
   chronological reasoning to apply is a policy that will be misapplied.** The narrative is in
   `CHATLOG.md` (2026-08-03 through 08-23) and is not restated here; if Lance suspends the rule
   again, that is a NEW dated note replacing this parenthetical, not another layer on top of it.*
+- **PAUSED 2026-11-29, and this is the first thing to know about the bullet below.** Lance: *"let's
+  stop spending for now, I'm too disconnected with the VisibleGov project."* `SPEND_PAUSED = true`
+  at the top of `scripts/scheduled-summaries.js` makes every tick exit before its first database
+  read, spending nothing. The caps below are UNCHANGED and are what resumes, because a pause is not
+  a renegotiation. The Windows task is deliberately still registered and still fires: a paused tick
+  writes its daily log line, so the only evidence that this scheduler is alive keeps accruing while
+  it is paused. **Resuming is Lance's call and one line** - set the flag to false. Do not read the
+  $200 grant, a balance, or the caps below as authorisation to flip it.
 - **Scheduled summaries — `scripts/scheduled-summaries.js` exception:** `scripts/scheduled-summaries.js`
   runs billed calls unattended under a code-enforced **$25.00/ISO-week cap plus a $4.00/tick cap
   (RAISED 2026-10-20 from $5.00/$1.00 on Lance's explicit approval, after Anthropic granted him $200

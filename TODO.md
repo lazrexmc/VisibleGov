@@ -6,6 +6,45 @@
 
 ## RESUME HERE - verified live 2026-11-29. Read this block first.
 
+### SPEND PAUSED 2026-11-29 (evening) - read this before anything below
+
+Lance: *"let's stop spending for now, I'm too disconnected with the VisibleGov project at this
+unless Claude can maintain it of me with a little input from the operator."*
+
+`SPEND_PAUSED = true` at the top of `scripts/scheduled-summaries.js`. Verified live: one run, one
+log line, `{"outcome":"spend-paused"}`, exit 0, no run row, no child CLI. **This is the only thing
+in the project that spent money without a person present**, so the unattended spend is now zero.
+The $0 subagent summary lane (subscription) and the gloss runner are both launched by hand and so
+were never part of the problem; scheduled ingestion calls no model at all.
+
+The Windows task stays registered ON PURPOSE - a paused tick still writes its daily log line, and
+this scheduler's liveness is judged from `.superpowers/artifacts/summary-scheduler-logs/`, never
+from run rows. Unregistering it would make "paused" and "broken" look identical.
+
+**Expect NO new run rows in `ingestion_runs` for `scheduled-summaries` until it is resumed.** That
+is correct. `npm run status` will show the published-summary count flat.
+
+**Resuming is one line and Lance's call.** Item 3 below (closing the two stranded rows) is still
+worth doing, but it is no longer urgent: with the scheduler paused, nothing is competing for the
+cap those rows inflate.
+
+**WHAT CARETAKER MODE ACTUALLY COVERS, verified 2026-11-29** - because the honest answer to "can
+Claude maintain it with a little input" is *the data side yes, the publishing side no, and the
+second half is by design*:
+
+| Keeps running with no input | Needs a person, and why |
+| --- | --- |
+| Ingestion in the CLOUD - GitHub Actions `ingest` + `ingest-legiscan`, secrets live since 2026-09-05, so bills and votes stay current even when Lance's machine is off | **Publishing summaries** - the billed lane spends money (now paused), the $0 lane needs a session launched |
+| Ingestion on his machine - the 15-minute Windows task, no model calls | **Reviewing flagged items** - ~619 glosses + ~297 summaries. Trust model v3 puts Lance here deliberately as process auditor; this is not a gap to automate away |
+| The site - Cloudflare Pages, static, auto-deploys on push, $0 | **Production writes** - migrations, `close-stranded`, `unpark-stochastic-parks`. Draft-then-apply is his own standing rule |
+| Health reporting - `watchdog.yml` every 6h, the feed checks hourly | **Windows task changes** - an agent never runs `schtasks` |
+
+So the steady state is real: the site stays up and current, ingestion keeps flowing, and a red
+light appears in GitHub if anything breaks - all at $0 and with no session open. What does NOT
+advance by itself is the summary backlog and the review queue, and two of the three reasons for
+that are rules Lance wrote on purpose.
+
+
 **WHAT CHANGED 2026-11-29 - the scheduled workflows were red for 18 days and the ledger was reading
 high.** Both are now fixed in code; one step remains and it is Lance's.
 

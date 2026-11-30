@@ -1,5 +1,22 @@
 # Scheduled summaries - `scripts/scheduled-summaries.js`
 
+> ## PAUSED 2026-11-29 - it fires, it logs, it spends nothing
+>
+> Lance: *"let's stop spending for now, I'm too disconnected with the VisibleGov project."*
+> `SPEND_PAUSED = true` (top of the script) returns from every tick before the first database read.
+> Verified live the same evening: one run, one log line, `{"outcome":"spend-paused"}`, exit 0.
+>
+> **The Windows task is intentionally left registered and enabled.** Disabling it would also stop
+> the daily log line, and this scheduler's liveness is judged from its log directory rather than its
+> run rows (a guard skip never opens a run row). Pausing in code keeps "paused" distinguishable from
+> "broken"; pausing by unregistering the task would not.
+>
+> **No run rows will appear in `ingestion_runs` while paused.** That is correct, not a fault - check
+> `.superpowers/artifacts/summary-scheduler-logs/` for a dated file per day instead.
+>
+> **To resume:** set `SPEND_PAUSED = false`. Lance's call only. Everything below describes the
+> runner as it behaves unpaused, and all of it is still accurate for that state.
+
 The autonomous bill-summary runner designed to run **unattended, on Lance's machine, every day**,
 under a strict, code-enforced budget cap (**$25.00 per ISO week, $4.00 per tick** - raised 2026-10-20
 from $5.00/$1.00 on Lance's approval; see "Cap raise" below). This doc is what lets
