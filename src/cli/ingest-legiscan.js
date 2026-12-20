@@ -870,6 +870,15 @@ export async function recordQueryUsage(client, runId, detail) {
   if (error) throw new Error(`ingest-legiscan: write-ahead query-usage persistence failed: ${error.message}`);
 }
 
+// priorFetchRunStatus — the status of the ingestion_runs row that fetched the ledgered dataset, or
+// null if it cannot be read. A read failure is never treated as success.
+export async function priorFetchRunStatus(client, runId) {
+  if (!runId) return null;
+  const { data, error } = await client.from('ingestion_runs').select('status').eq('id', runId).maybeSingle();
+  if (error) return null;
+  return data?.status ?? null;
+}
+
 export async function resolveDatasetBytes(client, runId, legiscanSessionId, {
   getDatasetListFn, getDatasetFn, apiKey, cacheDir, detail, state = STATE,
 }) {
@@ -903,9 +912,30 @@ export async function resolveDatasetBytes(client, runId, legiscanSessionId, {
     // re-processing idempotent and cheap, and it is what actually completes a prior run that got
     // interrupted partway through bills/votes/casts.
     if (!ledgerRow?.local_cache_path || !existsSync(ledgerRow.local_cache_path)) {
+      // CACHE ABSENT ON THIS MACHINE (2026-12-20). The ledger is shared, the cache directory is
+      // not: a GitHub Actions run fetches on a throwaway runner, writes the ledger row, and its
+      // cache file vanishes with the runner. From 2026-12-13 every later run on every machine then
+      // saw "hash unchanged, no file" and threw, so legiscan went BROKEN for a week while nothing
+      // was actually wrong with the data.
+      //
+      // Re-downloading is NOT the answer: Rule 2 (suspension-level) forbids getDataset on an
+      // unchanged hash. But the cache only exists to finish an INTERRUPTED prior run. If the run
+      // that fetched this exact hash closed 'succeeded', every row it holds is already stored, so
+      // there is nothing left to do: skip cleanly, spend no getDataset, and wait for the hash to
+      // change. Anything short of a proven success keeps the original loud refusal.
+      const priorStatus = await priorFetchRunStatus(client, ledgerRow?.run_id);
+      if (priorStatus === 'succeeded') {
+        return {
+          datasetEnvelope: null,
+          gate: {
+            ...gate, cacheAbsent: true, alreadyIngested: true, priorRunId: ledgerRow.run_id,
+          },
+        };
+      }
       throw new Error(
         `ingest-legiscan: dataset-hash gate says hash unchanged for session ${legiscanSessionId} but the `
-          + `local cache at ${ledgerRow?.local_cache_path} is missing — cannot safely skip the live fetch`,
+          + `local cache at ${ledgerRow?.local_cache_path} is missing — cannot safely skip the live fetch `
+          + `(the run that fetched it, ${ledgerRow?.run_id ?? 'unknown'}, is ${priorStatus ?? 'unreadable'}, not 'succeeded')`,
       );
     }
     const datasetEnvelope = JSON.parse(readFileSync(ledgerRow.local_cache_path, 'utf8'));
@@ -1022,6 +1052,35 @@ export async function runLegiscanIngest(client, runId, args, deps = {}) {
     });
     datasetEnvelope = resolved.datasetEnvelope;
     gate = resolved.gate;
+  }
+
+  if (datasetEnvelope == null) {
+    // Hash unchanged, cache absent here, and the run that fetched this hash already succeeded:
+    // nothing to ingest. Zero counts, so main() closes the run 'succeeded'.
+    const rollCalls = emptyRollCallResult();
+    return {
+      counts: {
+        sessions: 0,
+        bills: 0,
+        people: { gated: 0, created: 0, matched: 0, ambiguous: 0 },
+        votes: 0,
+        casts: 0,
+        reconciliationFailures: 0,
+        parseFailures: 0,
+        datesDerivedGated: 0,
+        datesDerivedConflicts: 0,
+        misattributedRefused: 0,
+        unresolvedCasts: rollCalls.unresolvedCasts,
+        queriesUsed: detail.queries_used,
+        datasetGate: gate,
+        rollCallsPlanned: 0,
+        rollCallsProcessed: 0,
+      },
+      source: SOURCE,
+      attribution: ATTRIBUTION,
+      datasetSessionId: args.session,
+      datasetSessionTitle: null,
+    };
   }
 
   const zipBuffer = decodeDatasetZip(datasetEnvelope.zip);

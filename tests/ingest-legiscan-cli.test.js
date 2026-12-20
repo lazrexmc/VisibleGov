@@ -606,6 +606,69 @@ test('resolveDatasetBytes: hash unchanged -> skips getDataset entirely (1 query 
   });
 });
 
+// ---- 2026-12-20: hash unchanged but the cache file is absent on THIS machine (a CI runner fetched it
+// and took the file with it). Rule 2 forbids re-downloading an unchanged dataset, so the only safe
+// outcomes are a clean skip (prior run succeeded) or the original loud refusal. --------------------
+
+function cacheAbsentClient(priorRunStatus) {
+  return makeFakeLegiscanClient({
+    legiscan_datasets: [{
+      legiscan_session_id: 1608, dataset_hash: mo2018Special2Dataset.dataset_hash,
+      local_cache_path: '/nonexistent/vanished-with-the-runner.json', fetched_at: 'earlier', run_id: 'run-0',
+    }],
+    ingestion_runs: priorRunStatus ? [{ id: 'run-0', source: 'legiscan', status: priorRunStatus }] : [],
+  });
+}
+const unchangedList = async () => [{ session_id: 1608, dataset_hash: mo2018Special2Dataset.dataset_hash, access_key: 'ak-1608' }];
+const neverFetch = async () => { throw new Error('Rule 2: must never getDataset on an unchanged hash'); };
+
+test('resolveDatasetBytes: hash unchanged + cache absent + the fetching run SUCCEEDED -> clean skip, no getDataset, 1 query', async () => {
+  await withScratchDirAsync(async (dir) => {
+    const { client } = cacheAbsentClient('succeeded');
+    const detail = { queries_used: 0 };
+    const result = await resolveDatasetBytes(client, 'run-1', 1608, {
+      getDatasetListFn: unchangedList, getDatasetFn: neverFetch, apiKey: 'k', cacheDir: dir, detail,
+    });
+    assert.equal(result.datasetEnvelope, null);
+    assert.equal(result.gate.shouldFetch, false);
+    assert.equal(result.gate.reason, 'hash_unchanged');
+    assert.equal(result.gate.cacheAbsent, true);
+    assert.equal(result.gate.alreadyIngested, true);
+    assert.equal(detail.queries_used, 1, 'only getDatasetList was spent');
+  });
+});
+
+for (const priorStatus of ['failed', 'partial', 'running', null]) {
+  test(`resolveDatasetBytes: hash unchanged + cache absent + fetching run ${priorStatus ?? 'missing'} -> still refuses loudly, never re-downloads`, async () => {
+    await withScratchDirAsync(async (dir) => {
+      const { client } = cacheAbsentClient(priorStatus);
+      await assert.rejects(
+        () => resolveDatasetBytes(client, 'run-1', 1608, {
+          getDatasetListFn: unchangedList, getDatasetFn: neverFetch, apiKey: 'k', cacheDir: dir, detail: { queries_used: 0 },
+        }),
+        /local cache at .* is missing — cannot safely skip the live fetch/,
+      );
+    });
+  });
+}
+
+test('runLegiscanIngest: the clean-skip path returns zero counts that close the run succeeded, and writes nothing', async () => {
+  await withScratchDirAsync(async (dir) => {
+    const { client, writeLog } = cacheAbsentClient('succeeded');
+    const result = await runLegiscanIngest(client, 'run-1', { session: 1608 }, {
+      getDatasetListFn: unchangedList, getDatasetFn: neverFetch, apiKey: 'k', cacheDir: dir,
+    });
+    assert.equal(result.counts.bills, 0);
+    assert.equal(result.counts.votes, 0);
+    assert.equal(result.counts.reconciliationFailures, 0);
+    assert.equal(result.counts.parseFailures, 0);
+    assert.equal(result.counts.queriesUsed, 1);
+    assert.equal(result.counts.datasetGate.alreadyIngested, true);
+    const dataWrites = (writeLog ?? []).filter((w) => w.table !== 'ingestion_runs');
+    assert.deepEqual(dataWrites, [], 'no data table may be touched on a skip');
+  });
+});
+
 test('resolveDatasetBytes: CONTROLLER RULING 2 — a post-fetch hash mismatch throws DatasetHashMismatchError and never returns the mismatched dataset', async () => {
   await withScratchDirAsync(async (dir) => {
     const { client } = makeFakeLegiscanClient();
