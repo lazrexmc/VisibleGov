@@ -420,7 +420,7 @@ design). So: **when a black node window appears at tick time, leave it alone - i
 itself when the tick finishes.** The permanent fix is switching the task to "Run whether user
 is logged on or not" (no window at all, and ticks run while logged out): per the section
 above, the GUI can't save this task, so do it by re-creating from the saved XML with
-credentials - `schtasks /create /tn "VisibleGov Scheduled Summaries" /xml "F:\VisibleGov\.superpowers\artifacts\scheduled-summaries-task.xml" /ru LAZREX\Lazrex /rp * /f`
+credentials - `schtasks /create /tn "VisibleGov Scheduled Summaries" /xml "F:\VisibleGov\.superpowers\artifacts\scheduled-summaries-task.xml" /ru <COMPUTER>\<user> /rp * /f`
 (the `/rp *` prompts for the account password once; requires the account to actually have a
 password).
 

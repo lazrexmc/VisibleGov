@@ -63,7 +63,7 @@ This is the Missouri House's own no-auth XML export system (session 261 = 2026 2
 Captured 2026-07-28 for `docs/research/2026-07-28-mo-senate-sources.md` (MO Senate source
 investigation, sibling to the House doc above). All fetched directly and live from
 `www.senate.mo.gov` (no auth, no key) via `curl` with a self-identifying User-Agent
-(`VisibleGov-research/1.0 ... contact lancemccarter1316@hotmail.com`), ≥2s apart. `senate.mo.gov`
+(`VisibleGov-research/1.0 ... contact <maintainer email>`), ≥2s apart. `senate.mo.gov`
 runs an ASP.NET Core/Blazor site (`BillTracking` app) — most content is server-rendered HTML, with
 a handful of sub-pages loaded via same-origin `fetch()` calls into a JS modal (the `handler=...`
 query-param endpoints below), which are themselves plain HTTP GETs fetchable directly with curl
@@ -255,7 +255,7 @@ final fetch of the identified snapshot's raw content (200, 51,017 bytes).
 Captured 2026-07-28 for Task 2 of the glossary implementation plan (US Code fetcher). All fetched
 directly and live from `uscode.house.gov` (the Office of Law Revision Counsel's site; no auth, no
 key) via `curl` with a self-identifying User-Agent
-(`VisibleGov-research/1.0 (civic transparency project; contact lancemccarter1316@hotmail.com)`),
+(`VisibleGov-research/1.0 (civic transparency project; contact <maintainer email>)`),
 ≥2s apart, 4 requests total (well under the ≤6 budget). Target: 42 U.S.C. 1396b (Medicaid
 payments, referenced by the HR 498 golden's actual bill text).
 
@@ -482,7 +482,7 @@ Captured 2026-08-19 for Task 1 of the MO statute glossary-source plan
 (`.superpowers/sdd/2026-08-19-mo-statute-glossary-source/`). All fetched directly and live from
 `revisor.mo.gov` (Missouri's official Revisor of Statutes site; no auth, no key) via `curl` and
 Node's built-in `fetch()`, both with a self-identifying User-Agent
-(`VisibleGov-research/1.0 (civic transparency project; contact lancemccarter1316@hotmail.com)`),
+(`VisibleGov-research/1.0 (civic transparency project; contact <maintainer email>)`),
 strictly sequential, >=5s apart. **6 requests total (at the <=6 budget cap, none over, no retry
 ever needed).**
 
