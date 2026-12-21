@@ -5,6 +5,27 @@ language so anyone can quickly understand what a bill actually does and why, and
 legislators voted on it - so constituents can hold their representatives accountable with real
 information.
 
+## About this repository
+
+This is the full source for **https://visiblegov.us**, covering Missouri's state legislators and
+Missouri's members of Congress: bills, sponsors, recorded roll-call votes, and plain-language bill
+summaries that are checked against the bill text before they are published. It is a personal,
+non-partisan project, built in the open.
+
+- **Sources:** Congress.gov, senate.gov, house.mo.gov, senate.mo.gov, LegiScan bulk datasets (CC BY
+  4.0), the U.S. Code and the Missouri Revisor of Statutes.
+- **Stack:** a static site on Cloudflare Pages (`site/`), Supabase Postgres with row-level security
+  on every table (`supabase/migrations/`), and Node.js ingestion CLIs (`src/`, `scripts/`) run on a
+  schedule by GitHub Actions (`.github/workflows/`).
+- **Run the tests:** Node 22 or newer, then `npm ci` and `npm test`. The suite needs no network and
+  no keys.
+- **Run the pipeline yourself:** copy `.env.example` to `.env` and fill in your own keys for your own
+  Supabase project. Nothing in this repository grants access to the live database.
+
+The rest of this file, and `CLAUDE.md`, `TODO.md`, `CHATLOG.md`, `PLAYBOOK_DELTA.md` and
+`.superpowers/`, are the maintainer's working notes, kept public on purpose as a record of how the
+project was built. They are dated snapshots, so expect some of them to be out of date.
+
 ## Live
 
 | | |

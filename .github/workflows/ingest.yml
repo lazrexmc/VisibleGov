@@ -11,8 +11,9 @@
 # Here, the same code runs in a throwaway container that is destroyed when the job ends, and the key
 # lives in GitHub Secrets rather than in a .env at rest on a desktop.
 #
-# CADENCE: hourly, not */15. This repo is PRIVATE, so Actions minutes are metered (2,000/month on
-# the Free plan). Measured over 30 days, real ingestion work is ~1,321 minutes; add ~0.5-0.75 min of
+# CADENCE: hourly, not */15. When this was set the repo was PRIVATE, so Actions minutes were metered
+# (2,000/month on the Free plan). The repo is public now, where standard runners are free; the
+# cadence below is unchanged and the reasoning is kept as written. Measured over 30 days, real ingestion work is ~1,321 minutes; add ~0.5-0.75 min of
 # runner start + install per job and */15 (2,880 jobs) would blow the free tier and cost $30-55/mo,
 # which defeats the project's $0/month stack. Hourly (720 jobs) lands around 1,600-1,900 min/month —
 # inside the tier, but the margin IS thin. If it ever runs over, the lever is this cron line, not

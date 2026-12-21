@@ -42,7 +42,8 @@ in GitHub Secrets instead of in a `.env` at rest on a desktop.
 
 ## Decisions already made, and why
 
-**The repo stays PRIVATE.** Going public would have made Actions minutes free and unlimited, and the
+**The repo stays PRIVATE.** *(Superseded: the repo is public now. The reasoning below is kept as the
+record of the 2026-08-29 decision.)* Going public would have made Actions minutes free and unlimited, and the
 git history was verified clean (692 commits, no `.env` ever tracked, no service-role JWT, no
 Anthropic key). It was rejected on different grounds: publishing exposes **all history**, and this
 repo carries `docs/VOTERTABLES_JOIN_GAMEPLAN.md` (an unshipped commercial product's roadmap),

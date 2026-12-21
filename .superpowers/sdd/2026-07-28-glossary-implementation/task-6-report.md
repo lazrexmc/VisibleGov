@@ -151,7 +151,7 @@ GET /api/glossary/item/nonexistent -> 200 {"available":false,"reason":"migration
 POST /api/glossary/decision {term_id:"nonexistent",action:"approve"} -> 503 {"error":"migration 0007 not applied"}
 ```
 Confirmed visually in the browser (screenshot at
-`C:\Users\lance\AppData\Local\Temp\claude\f--VisibleGov\8ecd5d8c-3ac4-4f57-a519-cc6433ecd495\scratchpad\smoke-glossary-tab-degraded.png`):
+`C:\Users\<user>\AppData\Local\Temp\claude\f--VisibleGov\8ecd5d8c-3ac4-4f57-a519-cc6433ecd495\scratchpad\smoke-glossary-tab-degraded.png`):
 clicking the Glossary tab shows heading "Glossary unavailable", the exact background label
 "Background — from the referenced law's official text", the reason text "migration 0007 not
 applied" in place of the citation, a grey "Unverified" strip, and all four action buttons
