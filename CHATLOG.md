@@ -8,7 +8,7 @@ this log picks up from the point the folder was actually created.
 > I'd like to create another folder that will be for my next project but I want to have all the
 > info from previous projects so it can quickly reference them and quickly build the next project,
 > what's the best method to do so? I have projects at
-> C:\Users\lance\OneDrive\Desktop\MidMoConsultant and F:\
+> C:\Users\<user>\OneDrive\Desktop\MidMoConsultant and F:\
 
 **[Claude]** Proposed a layered method: (1) a global `~/.claude/CLAUDE.md` for domain-agnostic
 personal conventions, auto-loaded into every project - created, since it didn't exist yet. (2) A

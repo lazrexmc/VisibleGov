@@ -27,7 +27,7 @@ with sections 2 and 4 unpresented). Section 2 was "implementation detail of the 
 are now BUILT, so a spec for them would be describing existing code. What was genuinely still
 missing is the runbook and the verification checklist, which is this document.
 
-Phase order follows the LinkedUmp four-phase runbook (`C:\Users\lance\OneDrive\Desktop\
+Phase order follows the LinkedUmp four-phase runbook (`C:\Users\<user>\OneDrive\Desktop\
 MidMoConsultant\LinkedUmp\PLAYBOOK_DELTA.md` §5), which this project's own `PLAYBOOK_DELTA.md` §7
 lesson 5 instructs reading in place at deploy time. It also matches Lance's own 2026-07-28 ruling:
 **`.pages.dev` first, custom domain as a separate later phase.** Doing both at once makes a broken
@@ -72,7 +72,7 @@ Settings - these exact values:
 | Field | Value | Why |
 |---|---|---|
 | **Project name** | `visiblegov` - the actual value, not an example: it is what makes the live URL `https://visiblegov.pages.dev`, and a rebuild must reuse it to reproduce that URL | **pick deliberately - this becomes the permanent `<name>.pages.dev` URL** and is the first field in the wizard; renaming later means a new URL |
-| Repository | `lazrexmc/VisibleGov` | private repo; authorize Cloudflare's GitHub app for it |
+| Repository | `lazrexmc/VisibleGov` | public repo (it was private when this was written); authorize Cloudflare's GitHub app for it |
 | Production branch | `main` | |
 | Framework preset | **None** | a preset injects an assumed build command you'd then have to clear |
 | Build command | *(empty)* | there is no build step - the site is plain HTML/CSS/ES modules |

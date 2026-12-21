@@ -43,7 +43,7 @@ VisibleGov table it maps onto or the deliberately new name it takes - `election_
 in Phase 2 is deliberate for exactly this reason, and Phase 2/3 must decide whether to
 populate `districts` or keep joining on `terms`.
 
-**VoterTables** (`c:\Users\lance\VoterTables`, SQLite, Flask viewer): 116 Missouri election
+**VoterTables** (`c:\Users\<user>\VoterTables`, SQLite, Flask viewer): 116 Missouri election
 authorities - not counties (Missouri has 114): the list adds St. Louis City and splits
 Jackson County into the Kansas City and Jackson County election boards, and every row is
 `type='authority'` (clarified 2026-08-23) - with full clerk contact metadata; an email/phone

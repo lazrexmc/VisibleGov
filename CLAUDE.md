@@ -306,7 +306,7 @@ text.** Judgment governs the SHAPE of the gloss, never whether it is grounded.
 
 ## Where to look for deeper reference (don't duplicate these into this repo - read in place)
 
-- `C:\Users\lance\OneDrive\Desktop\MidMoConsultant\LinkedUmp\` - closest sibling in shape (public
+- `C:\Users\<user>\OneDrive\Desktop\MidMoConsultant\LinkedUmp\` - closest sibling in shape (public
   data presentation + a staff-managed backend + Cloudflare/Supabase stack). Its `PLAYBOOK_DELTA.md`
   is the direct parent of this one. Its `supabase/*.sql` migrations are a good reference for
   RLS-as-the-wall patterns if VisibleGov ends up on the same stack.

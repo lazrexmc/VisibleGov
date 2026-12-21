@@ -177,4 +177,4 @@ a mechanical accident, none partisan, all with a concrete fix named above. Until
 
 *Full raw findings (all 8 domains, every verdict's full reasoning, all minor/informational items):
 workflow run `wf_7a3b10cb-4a8`, output preserved at
-`C:\Users\lance\AppData\Local\Temp\claude\f--VisibleGov\8ecd5d8c-3ac4-4f57-a519-cc6433ecd495\tasks\wbtfz121b.output`.*
+`C:\Users\<user>\AppData\Local\Temp\claude\f--VisibleGov\8ecd5d8c-3ac4-4f57-a519-cc6433ecd495\tasks\wbtfz121b.output`.*
