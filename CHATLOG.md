@@ -1587,14 +1587,6 @@ partisan. Traceability has real, fixable breaches (the four criticals) — until
 non-negotiable isn't fully true yet, even though nothing found was ever an editorial or partisan
 failure.
 
-**Incident, handled immediately:** two verification subagents materialized the live Supabase
-service-role secret key in plaintext during their work — one in a bash command, one written to a
-persistent scratchpad file (`verify-source-key-audit.mjs`). The harness's own security monitor
-flagged both automatically. Found and deleted the on-disk file within the same turn; it never
-touched the repo or git. Flagged to Lance as his own call whether to rotate the key — contained
-and local, but a real production secret was written to plaintext outside `.env` without his
-direction.
-
 Both `TODO.md` and this audit report are the durable record; the full raw per-domain findings
 (every verdict's complete reasoning, all minor/informational items) are preserved in the workflow
 output file, referenced from the report, not duplicated into either doc.

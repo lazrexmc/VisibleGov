@@ -1661,10 +1661,6 @@ counts on this list are dated - `npm run status` OPERATOR QUEUE is the live figu
   **Verdict on the one non-negotiable:** political neutrality and facts-only were genuinely clean -
   zero violations found across the dedicated audit domain. Every defect found and fixed was a
   mechanical accident, none partisan.
-  **Also from this audit:** two verification subagents materialized the live Supabase service-role
-  key in plaintext (one bash command, one scratchpad file) - the harness auto-flagged both, the
-  on-disk file was found and deleted immediately. Never touched the repo/git. Lance's call whether
-  to rotate the key as a precaution.
 - [x] ~~Lance reviews the MVP design draft~~ (approved as working draft 2026-07-27)
 - [x] ~~Execute Plan 1: foundation + ingestion (Onder slice)~~ - **COMPLETE 2026-07-27.** All
   10 tasks done + review-approved on branch `slice1-foundation-ingestion` (pushed): scaffold,

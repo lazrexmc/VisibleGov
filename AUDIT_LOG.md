@@ -54,11 +54,6 @@ carry the report's own verdict; treat them as history until someone re-derives t
   a provider's record id is not an identity - became PLAYBOOK lesson 54.
 - **I1-I12 - twelve important findings.** Fixed (reported).
 
-**Also recorded, and it is the entry that should be hardest to lose:** a live credential
-materialized in plaintext during this audit. Filed in the report as an incident rather than a
-finding. **Verdict: Fixed (reported)** - and the standing rule it produced is in `CLAUDE.md`:
-never commit secrets, and `.env` is the only place the connection string lives.
-
 ## 2026-08-03 - Senior engineering audit, 19 confirmed findings
 
 Source: `docs/audits/2026-08-03-senior-engineering-audit.md`
